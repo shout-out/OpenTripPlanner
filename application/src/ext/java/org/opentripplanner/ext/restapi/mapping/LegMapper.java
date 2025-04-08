@@ -8,6 +8,7 @@ import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Locale;
 import org.opentripplanner.apis.support.mapping.StreetNoteMapper;
+import org.opentripplanner.ext.flex.FlexibleTransitLeg;
 import org.opentripplanner.ext.restapi.model.ApiAlert;
 import org.opentripplanner.ext.restapi.model.ApiLeg;
 import org.opentripplanner.framework.geometry.EncodedPolyline;
@@ -148,6 +149,7 @@ public class LegMapper {
     api.rentedBike = domain.getRentedVehicle();
     api.walkingBike = domain.getWalkingBike();
     api.accessibilityScore = domain.accessibilityScore();
+    api.callAndRide = domain instanceof FlexibleTransitLeg;
 
     return api;
   }
