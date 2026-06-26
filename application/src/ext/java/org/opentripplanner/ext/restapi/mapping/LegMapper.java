@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Locale;
-import org.opentripplanner.api.model.geometry.EncodedPolyline;
 import org.opentripplanner.apis.support.mapping.StreetNoteMapper;
 import org.opentripplanner.core.model.i18n.I18NStringMapper;
 import org.opentripplanner.ext.flex.FlexibleTransitLeg;
@@ -17,6 +16,7 @@ import org.opentripplanner.model.PickDrop;
 import org.opentripplanner.model.plan.Leg;
 import org.opentripplanner.model.plan.TransitLeg;
 import org.opentripplanner.model.plan.leg.StreetLeg;
+import org.opentripplanner.street.geometry.PolylineEncoder;
 
 public class LegMapper {
 
@@ -129,7 +129,7 @@ public class LegMapper {
     if (addIntermediateStops) {
       api.intermediateStops = placeMapper.mapStopArrivals(domain.listIntermediateStops());
     }
-    api.legGeometry = EncodedPolyline.of(domain.legGeometry());
+    api.legGeometry = PolylineEncoder.encodeGeometry(domain.legGeometry());
     api.legElevation = mapElevation(domain.elevationProfile());
     api.steps = walkStepMapper.mapWalkSteps(domain.listWalkSteps());
     api.alerts = concatenateAlerts(

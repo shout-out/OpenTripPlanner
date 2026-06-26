@@ -2,7 +2,7 @@ package org.opentripplanner.ext.restapi.model;
 
 import java.util.Calendar;
 import java.util.List;
-import org.opentripplanner.api.model.geometry.EncodedPolyline;
+import org.opentripplanner.street.geometry.PolylineEncoder.PolylineEncoderResult;
 
 /**
  * One leg of a trip -- that is, a temporally continuous piece of the journey that takes place on a
@@ -178,7 +178,7 @@ public class ApiLeg {
   /**
    * The leg's geometry.
    */
-  public EncodedPolyline legGeometry;
+  public PolylineEncoderResult legGeometry;
 
   /**
    * The elevation profile as a comma-separated list of x,y values. x is the distance from the start
