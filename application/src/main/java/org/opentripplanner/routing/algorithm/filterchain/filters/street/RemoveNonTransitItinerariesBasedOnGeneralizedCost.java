@@ -3,7 +3,7 @@ package org.opentripplanner.routing.algorithm.filterchain.filters.street;
 import java.util.List;
 import java.util.OptionalInt;
 import java.util.stream.Collectors;
-import org.opentripplanner.framework.model.Cost;
+import org.opentripplanner.core.model.basic.Cost;
 import org.opentripplanner.model.plan.Itinerary;
 import org.opentripplanner.routing.algorithm.filterchain.filters.transit.TransitGeneralizedCostFilter;
 import org.opentripplanner.routing.algorithm.filterchain.framework.spi.RemoveItineraryFlagger;
@@ -43,7 +43,7 @@ public class RemoveNonTransitItinerariesBasedOnGeneralizedCost implements Remove
     // ALL itineraries are considered here. Both transit and non-transit
     OptionalInt minGeneralizedCost = itineraries
       .stream()
-      .mapToInt(Itinerary::getGeneralizedCost)
+      .mapToInt(Itinerary::generalizedCost)
       .min();
 
     if (minGeneralizedCost.isEmpty()) {
@@ -58,7 +58,7 @@ public class RemoveNonTransitItinerariesBasedOnGeneralizedCost implements Remove
 
     return itineraries
       .stream()
-      .filter(it -> !it.hasTransit() && it.getGeneralizedCost() > maxLimit)
+      .filter(it -> !it.hasTransit() && it.generalizedCost() > maxLimit)
       .collect(Collectors.toList());
   }
 }

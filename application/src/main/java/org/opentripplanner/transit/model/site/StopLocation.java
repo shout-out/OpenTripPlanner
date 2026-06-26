@@ -6,12 +6,12 @@ import java.util.List;
 import java.util.Optional;
 import javax.annotation.Nullable;
 import org.locationtech.jts.geom.Geometry;
-import org.opentripplanner.framework.geometry.WgsCoordinate;
-import org.opentripplanner.framework.i18n.I18NString;
-import org.opentripplanner.transit.model.basic.Accessibility;
+import org.opentripplanner.core.model.accessibility.Accessibility;
+import org.opentripplanner.core.model.i18n.I18NString;
+import org.opentripplanner.core.model.id.FeedScopedId;
+import org.opentripplanner.street.geometry.WgsCoordinate;
 import org.opentripplanner.transit.model.basic.SubMode;
 import org.opentripplanner.transit.model.basic.TransitMode;
-import org.opentripplanner.transit.model.framework.FeedScopedId;
 import org.opentripplanner.transit.model.framework.LogInfo;
 import org.opentripplanner.utils.lang.ObjectUtils;
 
@@ -92,8 +92,9 @@ public interface StopLocation extends LogInfo {
   }
 
   /**
-   * This is to ensure backwards compatibility with the REST API, which expects the GTFS zone_id
-   * which only permits one zone per stop.
+   * This was to ensure backwards compatibility with the REST API, which expects the GTFS zone_id
+   * which only permits one zone per stop. It has now spread to several other APIs but can be removed
+   * when there is a suitable replacement.
    */
   @Nullable
   default String getFirstZoneAsString() {

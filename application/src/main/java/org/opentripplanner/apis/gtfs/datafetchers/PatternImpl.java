@@ -17,13 +17,13 @@ import org.opentripplanner.apis.gtfs.GraphQLRequestContext;
 import org.opentripplanner.apis.gtfs.generated.GraphQLDataFetchers;
 import org.opentripplanner.apis.gtfs.generated.GraphQLTypes;
 import org.opentripplanner.apis.support.SemanticHash;
+import org.opentripplanner.core.model.id.FeedScopedId;
 import org.opentripplanner.framework.graphql.GraphQLUtils;
 import org.opentripplanner.routing.alertpatch.EntitySelector;
 import org.opentripplanner.routing.alertpatch.TransitAlert;
 import org.opentripplanner.routing.services.TransitAlertService;
 import org.opentripplanner.service.realtimevehicles.RealtimeVehicleService;
 import org.opentripplanner.service.realtimevehicles.model.RealtimeVehicle;
-import org.opentripplanner.transit.model.framework.FeedScopedId;
 import org.opentripplanner.transit.model.network.Route;
 import org.opentripplanner.transit.model.network.TripPattern;
 import org.opentripplanner.transit.model.organization.Agency;
@@ -72,7 +72,7 @@ public class PatternImpl implements GraphQLDataFetchers.GraphQLPattern {
               break;
             case TRIPS:
               getTrips(environment).forEach(trip ->
-                alerts.addAll(alertService.getTripAlerts(trip.getId(), null))
+                alerts.addAll(alertService.getTripAlerts(trip.getId()))
               );
               break;
             case STOPS_ON_PATTERN:
@@ -218,7 +218,8 @@ public class PatternImpl implements GraphQLDataFetchers.GraphQLPattern {
           .map(TripTimes::getTrip)
           .collect(Collectors.toList());
       } catch (ParseException e) {
-        return null; // Invalid date format
+        // Invalid date format
+        return null;
       }
     };
   }

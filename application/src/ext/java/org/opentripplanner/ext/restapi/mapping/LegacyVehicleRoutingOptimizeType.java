@@ -1,6 +1,6 @@
 package org.opentripplanner.ext.restapi.mapping;
 
-import org.opentripplanner.routing.core.VehicleRoutingOptimizeType;
+import org.opentripplanner.street.model.VehicleRoutingOptimizeType;
 
 /**
  * Bicycle and scooter optimization types that are only meant to be used by the REST API. Related to

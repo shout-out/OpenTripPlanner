@@ -11,11 +11,11 @@ import org.opentripplanner.apis.support.mapping.StreetNoteMapper;
 import org.opentripplanner.ext.flex.FlexibleTransitLeg;
 import org.opentripplanner.ext.restapi.model.ApiAlert;
 import org.opentripplanner.ext.restapi.model.ApiLeg;
-import org.opentripplanner.framework.geometry.EncodedPolyline;
-import org.opentripplanner.framework.i18n.I18NStringMapper;
+import org.opentripplanner.api.model.geometry.EncodedPolyline;
+import org.opentripplanner.core.model.i18n.I18NStringMapper;
 import org.opentripplanner.model.PickDrop;
 import org.opentripplanner.model.plan.Leg;
-import org.opentripplanner.model.plan.StreetLeg;
+import org.opentripplanner.model.plan.leg.StreetLeg;
 import org.opentripplanner.model.plan.TransitLeg;
 
 public class LegMapper {

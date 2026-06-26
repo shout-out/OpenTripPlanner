@@ -3,13 +3,14 @@ package org.opentripplanner.updater.vehicle_position;
 import static org.opentripplanner.standalone.config.routerconfig.updaters.VehiclePositionsUpdaterConfig.VehiclePositionFeature.OCCUPANCY;
 import static org.opentripplanner.standalone.config.routerconfig.updaters.VehiclePositionsUpdaterConfig.VehiclePositionFeature.POSITION;
 import static org.opentripplanner.standalone.config.routerconfig.updaters.VehiclePositionsUpdaterConfig.VehiclePositionFeature.STOP_POSITION;
-import static org.opentripplanner.updater.spi.UpdateError.UpdateErrorType.INVALID_INPUT_STRUCTURE;
-import static org.opentripplanner.updater.spi.UpdateError.UpdateErrorType.NO_SERVICE_ON_DATE;
-import static org.opentripplanner.updater.spi.UpdateError.UpdateErrorType.TRIP_NOT_FOUND;
-import static org.opentripplanner.updater.spi.UpdateError.UpdateErrorType.TRIP_NOT_FOUND_IN_PATTERN;
+import static org.opentripplanner.updater.spi.UpdateErrorType.INVALID_INPUT_STRUCTURE;
+import static org.opentripplanner.updater.spi.UpdateErrorType.NO_SERVICE_ON_DATE;
+import static org.opentripplanner.updater.spi.UpdateErrorType.TRIP_NOT_FOUND;
+import static org.opentripplanner.updater.spi.UpdateErrorType.TRIP_NOT_FOUND_IN_PATTERN;
 
 import com.google.common.base.Strings;
-import com.google.common.collect.Sets;
+import com.google.common.collect.ArrayListMultimap;
+import com.google.common.collect.Multimaps;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.util.JsonFormat;
 import com.google.transit.realtime.GtfsRealtime.VehiclePosition;
@@ -21,21 +22,18 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.opentripplanner.framework.geometry.WgsCoordinate;
+import org.opentripplanner.core.model.id.FeedScopedId;
 import org.opentripplanner.service.realtimevehicles.RealtimeVehicleRepository;
 import org.opentripplanner.service.realtimevehicles.model.RealtimeVehicle;
 import org.opentripplanner.service.realtimevehicles.model.RealtimeVehicle.StopStatus;
 import org.opentripplanner.standalone.config.routerconfig.updaters.VehiclePositionsUpdaterConfig;
-import org.opentripplanner.transit.model.framework.FeedScopedId;
-import org.opentripplanner.transit.model.framework.Result;
+import org.opentripplanner.street.geometry.WgsCoordinate;
 import org.opentripplanner.transit.model.network.TripPattern;
 import org.opentripplanner.transit.model.site.StopLocation;
 import org.opentripplanner.transit.model.timetable.OccupancyStatus;
@@ -43,6 +41,8 @@ import org.opentripplanner.transit.model.timetable.Trip;
 import org.opentripplanner.transit.model.timetable.TripTimes;
 import org.opentripplanner.updater.spi.ResultLogger;
 import org.opentripplanner.updater.spi.UpdateError;
+import org.opentripplanner.updater.spi.UpdateErrorType;
+import org.opentripplanner.updater.spi.UpdateException;
 import org.opentripplanner.updater.spi.UpdateResult;
 import org.opentripplanner.updater.spi.UpdateSuccess;
 import org.opentripplanner.updater.trip.gtfs.GtfsRealtimeFuzzyTripMatcher;
@@ -55,7 +55,7 @@ import org.slf4j.LoggerFactory;
  * Responsible for converting vehicle positions in memory to exportable ones, and associating each
  * position with a pattern.
  */
-public class RealtimeVehiclePatternMatcher {
+class RealtimeVehiclePatternMatcher {
 
   private static final Logger LOG = LoggerFactory.getLogger(RealtimeVehiclePatternMatcher.class);
 
@@ -68,14 +68,14 @@ public class RealtimeVehiclePatternMatcher {
   private final BiFunction<Trip, LocalDate, TripPattern> getRealtimePattern;
   private final GtfsRealtimeFuzzyTripMatcher fuzzyTripMatcher;
   private final Set<VehiclePositionsUpdaterConfig.VehiclePositionFeature> vehiclePositionFeatures;
-
-  private Set<TripPattern> patternsInPreviousUpdate = Set.of();
+  private Function<FeedScopedId, Set<LocalDate>> getServiceDatesForServiceId;
 
   public RealtimeVehiclePatternMatcher(
     String feedId,
     Function<FeedScopedId, Trip> getTripForId,
     Function<Trip, TripPattern> getStaticPattern,
     BiFunction<Trip, LocalDate, TripPattern> getRealtimePattern,
+    Function<FeedScopedId, Set<LocalDate>> getServiceDatesForServiceId,
     RealtimeVehicleRepository repository,
     ZoneId timeZoneId,
     GtfsRealtimeFuzzyTripMatcher fuzzyTripMatcher,
@@ -89,6 +89,7 @@ public class RealtimeVehiclePatternMatcher {
     this.timeZoneId = timeZoneId;
     this.fuzzyTripMatcher = fuzzyTripMatcher;
     this.vehiclePositionFeatures = vehiclePositionFeatures;
+    this.getServiceDatesForServiceId = getServiceDatesForServiceId;
   }
 
   /**
@@ -97,38 +98,32 @@ public class RealtimeVehiclePatternMatcher {
    * @param vehiclePositions List of vehicle positions to match to patterns
    */
   public UpdateResult applyRealtimeVehicleUpdates(List<VehiclePosition> vehiclePositions) {
-    var matchResults = vehiclePositions
-      .stream()
-      .map(vehiclePosition -> toRealtimeVehicle(feedId, vehiclePosition))
-      .toList();
+    List<PatternAndRealtimeVehicle> matchResults = new ArrayList<>();
+    List<UpdateError> errors = new ArrayList<>();
+    for (var vehiclePosition : vehiclePositions) {
+      try {
+        matchResults.add(toRealtimeVehicle(feedId, vehiclePosition));
+      } catch (UpdateException e) {
+        errors.add(e.toError());
+      }
+    }
 
-    // we take the list of vehicles and out of them create a Map<TripPattern, List<RealtimeVehicle>>
-    // that map makes it very easy to update the vehicles in the service
-    // it also enables the bookkeeping about which pattern previously had vehicles but no longer do
-    // these need to be removed from the service as we assume that the vehicle has stopped
+    // we take the list of vehicles and out of them create a MultiMap<TripPattern, RealtimeVehicle>
+    // that makes it very easy to update the vehicles in the service
     var vehicles = matchResults
       .stream()
-      .filter(Result::isSuccess)
-      .map(Result::successValue)
-      .collect(Collectors.groupingBy(PatternAndRealtimeVehicle::pattern))
-      .entrySet()
-      .stream()
       .collect(
-        Collectors.toMap(Entry::getKey, e ->
-          e.getValue().stream().map(PatternAndRealtimeVehicle::vehicle).collect(Collectors.toList())
+        Multimaps.toMultimap(
+          PatternAndRealtimeVehicle::pattern,
+          PatternAndRealtimeVehicle::vehicle,
+          ArrayListMultimap::create
         )
       );
 
-    vehicles.forEach(repository::setRealtimeVehicles);
-    Set<TripPattern> patternsInCurrentUpdate = vehicles.keySet();
+    // passing the feed id leads to the previous updates being removed
+    repository.setRealtimeVehiclesForFeed(feedId, vehicles);
 
-    // if there was a vehicle in the previous update but not in the current one, we assume
-    // that the pattern has no more vehicles.
-    var toDelete = Sets.difference(patternsInPreviousUpdate, patternsInCurrentUpdate);
-    toDelete.forEach(repository::clearRealtimeVehicles);
-    patternsInPreviousUpdate = patternsInCurrentUpdate;
-
-    if (!vehiclePositions.isEmpty() && patternsInCurrentUpdate.isEmpty()) {
+    if (!vehiclePositions.isEmpty() && vehicles.keySet().isEmpty()) {
       LOG.error(
         "Could not match any vehicle positions for feedId '{}'. Are you sure that the updater is using the correct feedId?",
         feedId
@@ -138,18 +133,23 @@ public class RealtimeVehiclePatternMatcher {
     // need to convert the sucess to the correct type.
     var results = matchResults
       .stream()
-      .map(e -> e.mapSuccess(ignored -> UpdateSuccess.noWarnings()))
+      .map(ignored -> UpdateSuccess.noWarnings())
       .toList();
     // needs to be put into a new list so the types are correct
-    var updateResult = UpdateResult.ofResults(new ArrayList<>(results));
+    var updateResult = UpdateResult.of(results, errors);
     ResultLogger.logUpdateResult(feedId, "gtfs-rt-vehicle-positions", updateResult);
 
     return updateResult;
   }
 
   private LocalDate inferServiceDate(Trip trip) {
-    var staticTripTimes = getStaticPattern.apply(trip).getScheduledTimetable().getTripTimes(trip);
-    return inferServiceDate(staticTripTimes, timeZoneId, Instant.now());
+    // Use real-time timetable data, it is an overlay on the static data.
+    var tripTimes = getRealtimePattern
+      .apply(trip, LocalDate.now(timeZoneId))
+      .getScheduledTimetable()
+      .getTripTimes(trip);
+    var dates = getServiceDatesForServiceId.apply(trip.getServiceId());
+    return inferServiceDate(tripTimes, dates, timeZoneId, Instant.now());
   }
 
   /**
@@ -158,7 +158,27 @@ public class RealtimeVehiclePatternMatcher {
    * {@see https://github.com/opentripplanner/OpenTripPlanner/issues/4058}
    */
   protected static LocalDate inferServiceDate(
-    TripTimes staticTripTimes,
+    TripTimes<?> tripTimes,
+    Set<LocalDate> applicableCalendarDates,
+    ZoneId zoneId,
+    Instant now
+  ) {
+    if (tripTimes != null) {
+      return inferServiceDate(tripTimes, zoneId, now);
+    } else if (applicableCalendarDates.size() == 1) {
+      return applicableCalendarDates.stream().toList().getFirst();
+    } else {
+      return null;
+    }
+  }
+
+  /**
+   * When a vehicle position doesn't state the service date of its trip then we need to infer it.
+   * <p>
+   * {@see https://github.com/opentripplanner/OpenTripPlanner/issues/4058}
+   */
+  protected static LocalDate inferServiceDate(
+    TripTimes<?> staticTripTimes,
     ZoneId zoneId,
     Instant now
   ) {
@@ -178,8 +198,9 @@ public class RealtimeVehiclePatternMatcher {
         var startTime = ServiceDateUtils.toZonedDateTime(day, zoneId, start).toInstant();
         var endTime = ServiceDateUtils.toZonedDateTime(day, zoneId, end).toInstant();
 
+        // temporal "distances" can be positive and negative
         return Stream.of(Duration.between(startTime, now), Duration.between(endTime, now))
-          .map(Duration::abs) // temporal "distances" can be positive and negative
+          .map(Duration::abs)
           .map(duration -> new TemporalDistance(day, duration.toSeconds()));
       })
       .min(Comparator.comparingLong(TemporalDistance::distance))
@@ -317,16 +338,16 @@ public class RealtimeVehiclePatternMatcher {
     return vehiclePosition.toBuilder().setTrip(trip).build();
   }
 
-  private Result<PatternAndRealtimeVehicle, UpdateError> toRealtimeVehicle(
+  private PatternAndRealtimeVehicle toRealtimeVehicle(
     String feedId,
     VehiclePosition vehiclePosition
-  ) {
+  ) throws UpdateException {
     if (!vehiclePosition.hasTrip()) {
       LOG.debug(
         "Realtime vehicle positions {} has no trip ID. Ignoring.",
         toString(vehiclePosition)
       );
-      return Result.failure(UpdateError.noTripId(INVALID_INPUT_STRUCTURE));
+      throw UpdateException.noTripId(INVALID_INPUT_STRUCTURE);
     }
 
     var vehiclePositionWithTripId = fuzzyTripMatcher == null
@@ -336,7 +357,7 @@ public class RealtimeVehiclePatternMatcher {
     var tripId = vehiclePositionWithTripId.getTrip().getTripId();
 
     if (StringUtils.hasNoValue(tripId)) {
-      return Result.failure(UpdateError.noTripId(UpdateError.UpdateErrorType.NO_TRIP_ID));
+      throw UpdateException.noTripId(UpdateErrorType.NO_TRIP_ID);
     }
 
     var scopedTripId = new FeedScopedId(feedId, tripId);
@@ -347,7 +368,7 @@ public class RealtimeVehiclePatternMatcher {
         feedId,
         tripId
       );
-      return UpdateError.result(scopedTripId, TRIP_NOT_FOUND);
+      throw UpdateException.of(scopedTripId, TRIP_NOT_FOUND);
     }
 
     var serviceDate = Optional.of(vehiclePositionWithTripId.getTrip().getStartDate())
@@ -358,7 +379,7 @@ public class RealtimeVehiclePatternMatcher {
     var pattern = getRealtimePattern.apply(trip, serviceDate);
     if (pattern == null) {
       LOG.debug("Unable to match OTP pattern ID for vehicle position with trip ID {}", tripId);
-      return UpdateError.result(scopedTripId, NO_SERVICE_ON_DATE);
+      throw UpdateException.of(scopedTripId, NO_SERVICE_ON_DATE);
     }
 
     // the trip times are only used for mapping the GTFS-RT stop_sequence back to a stop.
@@ -366,7 +387,7 @@ public class RealtimeVehiclePatternMatcher {
     // look at the static trips for the stop_sequence->stop mapping
     var staticTripTimes = getStaticPattern.apply(trip).getScheduledTimetable().getTripTimes(trip);
     if (staticTripTimes == null) {
-      return UpdateError.result(scopedTripId, TRIP_NOT_FOUND_IN_PATTERN);
+      throw UpdateException.of(scopedTripId, TRIP_NOT_FOUND_IN_PATTERN);
     }
 
     // Add position to pattern
@@ -374,11 +395,11 @@ public class RealtimeVehiclePatternMatcher {
       vehiclePositionWithTripId,
       pattern.getStops(),
       trip,
-      staticTripTimes::stopIndexOfGtfsSequence
+      staticTripTimes::stopPositionForGtfsSequence
     );
 
-    return Result.success(new PatternAndRealtimeVehicle(pattern, newVehicle));
+    return new PatternAndRealtimeVehicle(pattern, newVehicle);
   }
 
-  record PatternAndRealtimeVehicle(TripPattern pattern, RealtimeVehicle vehicle) {}
+  private record PatternAndRealtimeVehicle(TripPattern pattern, RealtimeVehicle vehicle) {}
 }

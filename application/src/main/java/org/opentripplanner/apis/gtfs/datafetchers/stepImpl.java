@@ -1,13 +1,15 @@
 package org.opentripplanner.apis.gtfs.datafetchers;
 
+import static org.opentripplanner.framework.graphql.GraphQLUtils.getLocale;
+
 import graphql.schema.DataFetcher;
 import graphql.schema.DataFetchingEnvironment;
 import org.opentripplanner.apis.gtfs.generated.GraphQLDataFetchers;
 import org.opentripplanner.apis.gtfs.generated.GraphQLTypes;
 import org.opentripplanner.apis.gtfs.mapping.DirectionMapper;
 import org.opentripplanner.apis.gtfs.mapping.StreetNoteMapper;
-import org.opentripplanner.model.plan.ElevationProfile.Step;
-import org.opentripplanner.model.plan.WalkStep;
+import org.opentripplanner.model.plan.leg.ElevationProfile.Step;
+import org.opentripplanner.model.plan.walkstep.WalkStep;
 import org.opentripplanner.routing.alertpatch.TransitAlert;
 
 public class stepImpl implements GraphQLDataFetchers.GraphQLStep {
@@ -55,7 +57,15 @@ public class stepImpl implements GraphQLDataFetchers.GraphQLStep {
 
   @Override
   public DataFetcher<Object> feature() {
-    return environment -> getSource(environment).entrance().orElse(null);
+    return environment -> {
+      WalkStep walkStep = getSource(environment);
+      if (walkStep.entrance().isPresent()) {
+        return walkStep.entrance().get();
+      } else if (walkStep.verticalTransportationUse().isPresent()) {
+        return walkStep.verticalTransportationUse().get();
+      }
+      return null;
+    };
   }
 
   @Override
@@ -81,7 +91,7 @@ public class stepImpl implements GraphQLDataFetchers.GraphQLStep {
   @Override
   public DataFetcher<String> streetName() {
     return environment ->
-      getSource(environment).getDirectionText().toString(environment.getLocale());
+      getSource(environment).getDirectionText().toString(getLocale(environment));
   }
 
   @Override

@@ -10,7 +10,6 @@ import static org.opentripplanner.generate.doc.framework.TemplateUtil.replaceSec
 import static org.opentripplanner.standalone.config.framework.json.JsonSupport.jsonNodeFromResource;
 import static org.opentripplanner.utils.text.MarkdownFormatter.HEADER_4;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.File;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -25,8 +24,8 @@ import org.opentripplanner.standalone.config.framework.json.NodeAdapter;
 @GeneratesDocumentation
 public class SiriConfigDocTest {
 
-  private static final File TEMPLATE = new File(TEMPLATE_PATH, "sandbox/siri/SiriUpdater.md");
-  private static final File OUT_FILE = new File(USER_DOC_PATH, "sandbox/siri/SiriUpdater.md");
+  private static final File TEMPLATE = new File(TEMPLATE_PATH, "SIRI-Config.md");
+  private static final File OUT_FILE = new File(USER_DOC_PATH, "SIRI-Config.md");
 
   private static final String ROUTER_CONFIG_PATH = "standalone/config/" + ROUTER_CONFIG_FILENAME;
   private static final Set<String> INCLUDE_UPDATERS = Set.of(
@@ -36,10 +35,9 @@ public class SiriConfigDocTest {
     "siri-sx-lite"
   );
   private static final SkipNodes SKIP_NODES = SkipNodes.of().build();
-  public static final ObjectMapper mapper = new ObjectMapper();
 
   /**
-   * NOTE! This test updates the {@code doc/user/sandbox/SiriUpdater.md} document based on the latest
+   * NOTE! This test updates the {@code doc/user/sandbox/SIRI-Config.md} document based on the latest
    * version of the code.
    */
   @Test

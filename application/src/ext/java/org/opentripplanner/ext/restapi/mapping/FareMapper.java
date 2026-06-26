@@ -14,8 +14,8 @@ import org.opentripplanner.ext.restapi.model.ApiItineraryFares;
 import org.opentripplanner.ext.restapi.model.ApiLegProducts;
 import org.opentripplanner.ext.restapi.model.ApiMoney;
 import org.opentripplanner.model.fare.FareMedium;
+import org.opentripplanner.model.fare.FareOffer;
 import org.opentripplanner.model.fare.FareProduct;
-import org.opentripplanner.model.fare.FareProductUse;
 import org.opentripplanner.model.fare.RiderCategory;
 import org.opentripplanner.model.plan.Itinerary;
 import org.opentripplanner.model.plan.Leg;
@@ -30,7 +30,7 @@ public class FareMapper {
   }
 
   public ApiItineraryFares mapFare(Itinerary itinerary) {
-    var fares = itinerary.getFares();
+    var fares = itinerary.fare();
 
     return new ApiItineraryFares(
       Map.of(),
@@ -42,7 +42,7 @@ public class FareMapper {
 
   private List<ApiLegProducts> toApiLegProducts(
     Itinerary itinerary,
-    Multimap<Leg, FareProductUse> legProducts
+    Multimap<Leg, FareOffer> legProducts
   ) {
     if (legProducts.isEmpty()) {
       return null;
@@ -74,8 +74,8 @@ public class FareMapper {
       .orElse(null);
   }
 
-  private List<ApiFareProduct> instancesToApiFareProducts(Collection<FareProductUse> product) {
-    return toApiFareProducts(product.stream().map(FareProductUse::product).toList());
+  private List<ApiFareProduct> instancesToApiFareProducts(Collection<FareOffer> product) {
+    return toApiFareProducts(product.stream().map(FareOffer::fareProduct).toList());
   }
 
   private List<ApiFareProduct> toApiFareProducts(Collection<FareProduct> product) {

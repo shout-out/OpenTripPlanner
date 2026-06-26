@@ -6,13 +6,13 @@ import static org.opentripplanner.model.plan.TestItineraryBuilder.newItinerary;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.opentripplanner.core.model.id.FeedScopedId;
 import org.opentripplanner.model.plan.PlanTestConstants;
 import org.opentripplanner.routing.alertpatch.EntitySelector;
 import org.opentripplanner.routing.alertpatch.TimePeriod;
 import org.opentripplanner.routing.alertpatch.TransitAlert;
 import org.opentripplanner.routing.alertpatch.TransitAlertBuilder;
 import org.opentripplanner.routing.impl.TransitAlertServiceImpl;
-import org.opentripplanner.transit.model.framework.FeedScopedId;
 import org.opentripplanner.transit.service.TimetableRepository;
 
 class DecorateTransitAlertTest implements PlanTestConstants {
@@ -29,16 +29,16 @@ class DecorateTransitAlertTest implements PlanTestConstants {
 
     // Given a list with one itinerary
     var i1 = newItinerary(A).bus(31, 0, 30, E).build();
-    decorator.decorate(i1);
+    i1 = decorator.decorate(i1);
 
     // Then: expect correct alerts to be added
-    assertEquals(1, i1.getLegs().getFirst().getTransitAlerts().size());
-    assertEquals(ID, i1.getLegs().getFirst().getTransitAlerts().iterator().next().getId());
+    assertEquals(1, i1.legs().getFirst().listTransitAlerts().size());
+    assertEquals(ID, i1.legs().getFirst().listTransitAlerts().iterator().next().getId());
 
     var i2 = newItinerary(B).rail(21, 0, 30, E).build();
-    decorator.decorate(i2);
+    i2 = decorator.decorate(i2);
 
-    assertEquals(0, i2.getLegs().getFirst().getTransitAlerts().size());
+    assertEquals(0, i2.legs().getFirst().listTransitAlerts().size());
   }
 
   @Test
@@ -51,11 +51,11 @@ class DecorateTransitAlertTest implements PlanTestConstants {
 
     // Given a list with one itinerary
     var i1 = newItinerary(A).bus(31, 0, 30, E).build();
-    decorator.decorate(i1);
+    i1 = decorator.decorate(i1);
 
     // Then: expect correct alerts to be added
-    assertEquals(1, i1.getLegs().getFirst().getTransitAlerts().size());
-    assertEquals(ID, i1.getLegs().getFirst().getTransitAlerts().iterator().next().getId());
+    assertEquals(1, i1.legs().getFirst().listTransitAlerts().size());
+    assertEquals(ID, i1.legs().getFirst().listTransitAlerts().iterator().next().getId());
   }
 
   private static TransitAlertServiceImpl buildService(TransitAlertBuilder builder) {

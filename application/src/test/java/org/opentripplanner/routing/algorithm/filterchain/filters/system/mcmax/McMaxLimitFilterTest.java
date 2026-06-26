@@ -8,6 +8,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.opentripplanner.core.model.basic.Cost;
 import org.opentripplanner.model.plan.Itinerary;
 import org.opentripplanner.model.plan.Place;
 import org.opentripplanner.routing.algorithm.filterchain.filters.system.SingleCriteriaComparator;
@@ -71,7 +72,9 @@ class McMaxLimitFilterTest {
 
   static List<List<TestRow>> filterTestCases() {
     return List.of(
-      List.of(/* Should not fail for an empty list of itineraries*/),
+      List.of(
+        /* Should not fail for an empty list of itineraries*/
+      ),
       List.of(
         // Test minNumItinerariesLimit = 2
         row(EXP_KEEP, COST_LOW, TX_1, GROUP_A, "Best in everything"),
@@ -158,10 +161,10 @@ class McMaxLimitFilterTest {
       .stream()
       .map(i ->
         "[ %d %d %s ]".formatted(
-            i.getGeneralizedCost(),
-            i.getNumberOfTransfers(),
-            groupsToString(i.getGeneralizedCost2().orElse(-1))
-          )
+          i.generalizedCost(),
+          i.numberOfTransfers(),
+          groupsToString(i.generalizedCost2().orElse(-1))
+        )
       )
       .collect(Collectors.joining(", "));
   }
@@ -178,20 +181,23 @@ class McMaxLimitFilterTest {
         for (int i = 0; i < nTransfers; i++) {
           builder.bus(1, ++start, ++start, PLACES[i + 2]);
         }
-        builder.withGeneralizedCost2(transitGroupIds);
       }
-      return builder.build(c1);
+      return builder
+        .itineraryBuilder()
+        .withGeneralizedCost(Cost.costOfSeconds(c1))
+        .withGeneralizedCost2(transitGroupIds)
+        .build();
     }
 
     @Override
     public String toString() {
       // The red-x is a unicode character(U+274C) and should be visible in most IDEs.
       return "%s %d %d %s".formatted(
-          expected ? "" : "❌",
-          c1,
-          nTransfers,
-          groupsToString(transitGroupIds)
-        );
+        expected ? "" : "❌",
+        c1,
+        nTransfers,
+        groupsToString(transitGroupIds)
+      );
     }
   }
 }

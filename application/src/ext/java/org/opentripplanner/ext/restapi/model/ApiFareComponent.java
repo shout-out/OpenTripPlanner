@@ -1,7 +1,7 @@
 package org.opentripplanner.ext.restapi.model;
 
 import java.util.List;
-import org.opentripplanner.transit.model.framework.FeedScopedId;
+import org.opentripplanner.core.model.id.FeedScopedId;
 
 public record ApiFareComponent(
   FeedScopedId fareId,

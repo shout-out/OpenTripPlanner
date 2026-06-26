@@ -3,7 +3,6 @@ package org.opentripplanner.updater.vehicle_position;
 import com.google.transit.realtime.GtfsRealtime.VehiclePosition;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.ExecutionException;
 import org.opentripplanner.service.realtimevehicles.RealtimeVehicleRepository;
 import org.opentripplanner.service.realtimevehicles.model.RealtimeVehicle;
 import org.opentripplanner.standalone.config.routerconfig.updaters.VehiclePositionsUpdaterConfig;
@@ -22,7 +21,7 @@ public class PollingVehiclePositionUpdater extends PollingGraphUpdater {
   private static final Logger LOG = LoggerFactory.getLogger(PollingVehiclePositionUpdater.class);
 
   /**
-   * Update streamer
+   * Update source
    */
   private final GtfsRealtimeHttpVehiclePositionSource vehiclePositionSource;
   private final Set<VehiclePositionsUpdaterConfig.VehiclePositionFeature> vehiclePositionFeatures;
@@ -53,25 +52,23 @@ public class PollingVehiclePositionUpdater extends PollingGraphUpdater {
   }
 
   /**
-   * Repeatedly makes blocking calls to an UpdateStreamer to retrieve new stop time updates, and
+   * Repeatedly makes blocking calls to a source to retrieve new stop time updates, and
    * applies those updates to the graph.
    */
   @Override
-  public void runPolling() throws InterruptedException, ExecutionException {
+  public void runPolling() {
     // Get update lists from update source
     List<VehiclePosition> updates = vehiclePositionSource.getPositions();
 
-    if (updates != null) {
-      // Handle updating trip positions via graph writer runnable
-      var runnable = new VehiclePositionUpdaterRunnable(
-        realtimeVehicleRepository,
-        vehiclePositionFeatures,
-        feedId,
-        fuzzyTripMatching,
-        updates
-      );
-      updateGraph(runnable);
-    }
+    // Handle updating trip positions via graph writer runnable
+    var runnable = new VehiclePositionUpdaterRunnable(
+      realtimeVehicleRepository,
+      vehiclePositionFeatures,
+      feedId,
+      fuzzyTripMatching,
+      updates
+    );
+    updateGraph(runnable);
   }
 
   @Override

@@ -9,7 +9,7 @@ import java.util.Locale;
 import java.util.stream.Collectors;
 import org.opentripplanner.apis.support.mapping.StreetNoteMapper;
 import org.opentripplanner.ext.restapi.model.ApiWalkStep;
-import org.opentripplanner.model.plan.WalkStep;
+import org.opentripplanner.model.plan.walkstep.WalkStep;
 
 public class WalkStepMapper {
 

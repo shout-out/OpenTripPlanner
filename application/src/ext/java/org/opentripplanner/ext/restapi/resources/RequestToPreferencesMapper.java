@@ -8,6 +8,7 @@ import org.opentripplanner.routing.api.request.framework.CostLinearFunction;
 import org.opentripplanner.routing.api.request.preference.ItineraryFilterPreferences;
 import org.opentripplanner.routing.api.request.preference.Relax;
 import org.opentripplanner.routing.api.request.preference.RoutingPreferences;
+import org.opentripplanner.routing.api.request.preference.RoutingPreferencesBuilder;
 import org.opentripplanner.routing.api.request.preference.VehicleParkingPreferences;
 import org.opentripplanner.routing.api.request.preference.VehicleRentalPreferences;
 import org.opentripplanner.utils.lang.ObjectUtils;
@@ -15,12 +16,12 @@ import org.opentripplanner.utils.lang.ObjectUtils;
 class RequestToPreferencesMapper {
 
   private final RoutingResource req;
-  private final RoutingPreferences.Builder preferences;
+  private final RoutingPreferencesBuilder preferences;
   private final boolean isPlannedForNow;
 
   RequestToPreferencesMapper(
     RoutingResource req,
-    RoutingPreferences.Builder preferences,
+    RoutingPreferencesBuilder preferences,
     boolean isPlannedForNow
   ) {
     this.req = req;

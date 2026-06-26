@@ -49,7 +49,11 @@ public interface DataSource {
   String path();
 
   /**
-   * @return the URI of the datasource. The URI can be used to identify uniquely the data source.
+   * Return the URI of the datasource. The URI can be used to identify uniquely the data source.
+   * <p>
+   * Note! Do NOT use this to load the file(s), use the datasource abstraction - if you bypass the
+   * framework your code might not work with all supported datasources like filesystems,
+   * zip-archives and cloud storage.
    */
   URI uri();
 
@@ -99,9 +103,9 @@ public interface DataSource {
   default InputStream asInputStream() {
     throw new UnsupportedOperationException(
       "This datasource type " +
-      getClass().getSimpleName() +
-      " do not support READING. Can not read from: " +
-      path()
+        getClass().getSimpleName() +
+        " do not support READING. Can not read from: " +
+        path()
     );
   }
 
@@ -122,9 +126,9 @@ public interface DataSource {
   default OutputStream asOutputStream() {
     throw new UnsupportedOperationException(
       "This datasource type " +
-      getClass().getSimpleName() +
-      " do not support WRITING. Can not write to: " +
-      path()
+        getClass().getSimpleName() +
+        " do not support WRITING. Can not write to: " +
+        path()
     );
   }
 

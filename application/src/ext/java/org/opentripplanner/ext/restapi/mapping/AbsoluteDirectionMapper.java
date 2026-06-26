@@ -1,7 +1,7 @@
 package org.opentripplanner.ext.restapi.mapping;
 
 import org.opentripplanner.ext.restapi.model.ApiAbsoluteDirection;
-import org.opentripplanner.model.plan.AbsoluteDirection;
+import org.opentripplanner.model.plan.walkstep.AbsoluteDirection;
 
 public class AbsoluteDirectionMapper {
 

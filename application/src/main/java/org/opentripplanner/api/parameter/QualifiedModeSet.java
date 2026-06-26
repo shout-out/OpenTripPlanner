@@ -7,7 +7,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import org.opentripplanner.routing.api.request.RequestModes;
 import org.opentripplanner.routing.api.request.RequestModesBuilder;
-import org.opentripplanner.routing.api.request.StreetMode;
+import org.opentripplanner.street.model.StreetMode;
 import org.opentripplanner.transit.model.basic.TransitMode;
 
 /**
@@ -36,7 +36,10 @@ public class QualifiedModeSet implements Serializable {
   }
 
   public List<TransitMode> getTransitModes() {
-    return qModes.stream().flatMap(qMode -> qMode.mode.getTransitModes().stream()).toList();
+    return qModes
+      .stream()
+      .flatMap(qMode -> qMode.mode.getTransitModes().stream())
+      .toList();
   }
 
   public RequestModes getRequestModes() {
@@ -44,10 +47,7 @@ public class QualifiedModeSet implements Serializable {
 
     //  This is a best effort at mapping QualifiedModes to access/egress/direct StreetModes.
     //  It was unclear what exactly each combination of QualifiedModes should mean.
-    //  TODO OTP2 This should either be updated with missing modes or the REST API should be
-    //   redesigned to better reflect the mode structure used in RequestModes.
-    //   Also, some StreetModes are implied by combination of QualifiedModes and are not covered
-    //   in this mapping.
+    //  TODO OTP2 Once all GraphQL queries have stopped using this logic, this class can be removed.
     QualifiedMode requestMode = null;
 
     List<QualifiedMode> filteredModes = qModes
@@ -86,6 +86,7 @@ public class QualifiedModeSet implements Serializable {
         case BICYCLE -> {
           if (requestMode.qualifiers.contains(Qualifier.RENT)) {
             mBuilder.withAllStreetModes(StreetMode.BIKE_RENTAL);
+            mBuilder.withTransferMode(StreetMode.WALK);
           } else if (requestMode.qualifiers.contains(Qualifier.PARK)) {
             mBuilder.withAccessMode(StreetMode.BIKE_TO_PARK);
             mBuilder.withEgressMode(StreetMode.WALK);
@@ -98,6 +99,7 @@ public class QualifiedModeSet implements Serializable {
         case SCOOTER -> {
           if (requestMode.qualifiers.contains(Qualifier.RENT)) {
             mBuilder.withAllStreetModes(StreetMode.SCOOTER_RENTAL);
+            mBuilder.withTransferMode(StreetMode.WALK);
           } else {
             // Only supported as rental mode
             throw new IllegalArgumentException();
@@ -106,6 +108,7 @@ public class QualifiedModeSet implements Serializable {
         case CAR -> {
           if (requestMode.qualifiers.contains(Qualifier.RENT)) {
             mBuilder.withAllStreetModes(StreetMode.CAR_RENTAL);
+            mBuilder.withTransferMode(StreetMode.WALK);
           } else if (requestMode.qualifiers.contains(Qualifier.PARK)) {
             mBuilder.withAccessMode(StreetMode.CAR_TO_PARK);
             mBuilder.withTransferMode(StreetMode.WALK);

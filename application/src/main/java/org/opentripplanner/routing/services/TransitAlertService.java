@@ -3,9 +3,9 @@ package org.opentripplanner.routing.services;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Set;
+import org.opentripplanner.core.model.id.FeedScopedId;
 import org.opentripplanner.routing.alertpatch.StopCondition;
 import org.opentripplanner.routing.alertpatch.TransitAlert;
-import org.opentripplanner.transit.model.framework.FeedScopedId;
 import org.opentripplanner.transit.model.timetable.Direction;
 
 /**
@@ -40,6 +40,11 @@ public interface TransitAlertService {
   Collection<TransitAlert> getStopAlerts(FeedScopedId stop, Set<StopCondition> stopConditions);
 
   Collection<TransitAlert> getRouteAlerts(FeedScopedId route);
+
+  /**
+   * Get Trip alerts for any date
+   */
+  Collection<TransitAlert> getTripAlerts(FeedScopedId trip);
 
   Collection<TransitAlert> getTripAlerts(FeedScopedId trip, LocalDate serviceDate);
 

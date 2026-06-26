@@ -7,10 +7,10 @@ import java.io.InputStream;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import org.opentripplanner.framework.io.HttpHeaders;
 import org.opentripplanner.framework.io.OtpHttpClient;
 import org.opentripplanner.framework.io.OtpHttpClientException;
 import org.opentripplanner.framework.io.OtpHttpClientFactory;
-import org.opentripplanner.updater.spi.HttpHeaders;
 import org.opentripplanner.utils.tostring.ToStringBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,7 +18,7 @@ import org.slf4j.LoggerFactory;
 /**
  * Responsible for downloading GTFS-rt vehicle positions from a URL and loading into memory.
  */
-public class GtfsRealtimeHttpVehiclePositionSource {
+class GtfsRealtimeHttpVehiclePositionSource {
 
   private static final Logger LOG = LoggerFactory.getLogger(
     GtfsRealtimeHttpVehiclePositionSource.class
@@ -42,7 +42,7 @@ public class GtfsRealtimeHttpVehiclePositionSource {
    */
   public List<VehiclePosition> getPositions() {
     try {
-      return otpHttpClient.getAndMap(url, headers.asMap(), this::getPositions);
+      return otpHttpClient.getAndMap(url, headers, response -> this.getPositions(response.body()));
     } catch (OtpHttpClientException e) {
       LOG.warn("Error reading vehicle positions from {}", url, e);
     }
@@ -56,7 +56,7 @@ public class GtfsRealtimeHttpVehiclePositionSource {
       .toString();
   }
 
-  public List<VehiclePosition> getPositions(InputStream is) throws IOException {
+  private List<VehiclePosition> getPositions(InputStream is) throws IOException {
     List<VehiclePosition> positions = null;
     List<GtfsRealtime.FeedEntity> feedEntityList;
     GtfsRealtime.FeedMessage feedMessage;

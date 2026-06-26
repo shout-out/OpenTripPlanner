@@ -1,6 +1,6 @@
 package org.opentripplanner.ext.restapi.mapping;
 
-import org.opentripplanner.model.plan.ElevationProfile;
+import org.opentripplanner.model.plan.leg.ElevationProfile;
 
 public class ElevationMapper {
 

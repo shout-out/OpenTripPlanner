@@ -3,7 +3,7 @@ package org.opentripplanner.ext.restapi.serialization;
 import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.KeyDeserializer;
 import java.io.IOException;
-import org.opentripplanner.transit.model.framework.FeedScopedId;
+import org.opentripplanner.core.model.id.FeedScopedId;
 
 // Map key (de)serializers are always separate from value ones, because they must be strings.
 public class FeedScopedIdKeyDeserializer extends KeyDeserializer {

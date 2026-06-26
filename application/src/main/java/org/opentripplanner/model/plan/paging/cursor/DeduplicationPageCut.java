@@ -1,6 +1,7 @@
 package org.opentripplanner.model.plan.paging.cursor;
 
 import java.time.Instant;
+import org.opentripplanner.core.model.basic.NormalizedCost;
 import org.opentripplanner.model.plan.ItinerarySortKey;
 
 /**
@@ -13,11 +14,10 @@ import org.opentripplanner.model.plan.ItinerarySortKey;
 record DeduplicationPageCut(
   Instant departureTime,
   Instant arrivalTime,
-  int generalizedCost,
+  NormalizedCost generalizedCost,
   int numOfTransfers,
   boolean onStreet
-)
-  implements ItinerarySortKey {
+) implements ItinerarySortKey {
   @Override
   public Instant startTimeAsInstant() {
     return departureTime;
@@ -29,17 +29,17 @@ record DeduplicationPageCut(
   }
 
   @Override
-  public int getGeneralizedCostIncludingPenalty() {
+  public NormalizedCost generalizedCostIncludingPenalty() {
     return generalizedCost;
   }
 
   @Override
-  public int getNumberOfTransfers() {
+  public int numberOfTransfers() {
     return numOfTransfers;
   }
 
   @Override
-  public boolean isOnStreetAllTheWay() {
+  public boolean isStreetOnly() {
     return onStreet;
   }
 

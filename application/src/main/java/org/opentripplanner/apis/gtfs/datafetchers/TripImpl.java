@@ -4,6 +4,7 @@ import graphql.relay.Relay;
 import graphql.schema.DataFetcher;
 import graphql.schema.DataFetchingEnvironment;
 import java.text.ParseException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -20,21 +21,25 @@ import org.opentripplanner.apis.gtfs.GraphQLUtils;
 import org.opentripplanner.apis.gtfs.generated.GraphQLDataFetchers;
 import org.opentripplanner.apis.gtfs.generated.GraphQLTypes;
 import org.opentripplanner.apis.gtfs.generated.GraphQLTypes.GraphQLBikesAllowed;
+import org.opentripplanner.apis.gtfs.generated.GraphQLTypes.GraphQLCarsAllowed;
 import org.opentripplanner.apis.gtfs.mapping.BikesAllowedMapper;
+import org.opentripplanner.apis.gtfs.mapping.CarsAllowedMapper;
 import org.opentripplanner.apis.gtfs.model.TripOccupancy;
 import org.opentripplanner.apis.support.SemanticHash;
+import org.opentripplanner.core.model.id.FeedScopedId;
 import org.opentripplanner.model.TripTimeOnDate;
 import org.opentripplanner.routing.alertpatch.EntitySelector;
 import org.opentripplanner.routing.alertpatch.TransitAlert;
 import org.opentripplanner.routing.services.TransitAlertService;
 import org.opentripplanner.service.realtimevehicles.RealtimeVehicleService;
-import org.opentripplanner.transit.model.framework.FeedScopedId;
 import org.opentripplanner.transit.model.network.Route;
 import org.opentripplanner.transit.model.network.TripPattern;
 import org.opentripplanner.transit.model.organization.Agency;
 import org.opentripplanner.transit.model.site.StopLocation;
 import org.opentripplanner.transit.model.timetable.Direction;
+import org.opentripplanner.transit.model.timetable.Timetable;
 import org.opentripplanner.transit.model.timetable.Trip;
+import org.opentripplanner.transit.model.timetable.TripTimes;
 import org.opentripplanner.transit.service.TransitService;
 import org.opentripplanner.utils.time.ServiceDateUtils;
 
@@ -62,7 +67,7 @@ public class TripImpl implements GraphQLDataFetchers.GraphQLTrip {
         types.forEach(type -> {
           switch (type) {
             case TRIP:
-              alerts.addAll(alertService.getTripAlerts(getSource(environment).getId(), null));
+              alerts.addAll(alertService.getTripAlerts(getSource(environment).getId()));
               break;
             case AGENCY:
               alerts.addAll(alertService.getAgencyAlerts(getAgency(environment).getId()));
@@ -118,7 +123,7 @@ public class TripImpl implements GraphQLDataFetchers.GraphQLTrip {
         });
         return alerts.stream().distinct().collect(Collectors.toList());
       } else {
-        return alertService.getTripAlerts(getSource(environment).getId(), null);
+        return alertService.getTripAlerts(getSource(environment).getId());
       }
     };
   }
@@ -126,19 +131,51 @@ public class TripImpl implements GraphQLDataFetchers.GraphQLTrip {
   @Override
   public DataFetcher<TripTimeOnDate> arrivalStoptime() {
     return environment -> {
-      var serviceDate = getOptionalServiceDateArgument(environment);
-      var trip = getSource(environment);
-      var transitService = getTransitService(environment);
-      var stopTimes = serviceDate
-        .map(date -> transitService.getTripTimeOnDates(trip, date))
-        .orElseGet(() -> transitService.getScheduledTripTimes(trip));
-      return stopTimes.map(List::getLast).orElse(null);
+      try {
+        TransitService transitService = getTransitService(environment);
+        Trip trip = getSource(environment);
+        var args = new GraphQLTypes.GraphQLTripArrivalStoptimeArgs(environment.getArguments());
+
+        ZoneId timeZone = transitService.getTimeZone();
+        LocalDate serviceDate = args.getGraphQLServiceDate() != null
+          ? ServiceDateUtils.parseString(args.getGraphQLServiceDate())
+          : LocalDate.now();
+
+        TripPattern tripPattern = transitService.findPattern(trip, serviceDate);
+        if (tripPattern == null) {
+          return null;
+        }
+
+        Instant midnight = ServiceDateUtils.asStartOfService(serviceDate, timeZone).toInstant();
+        Timetable timetable = transitService.findTimetable(tripPattern, serviceDate);
+
+        TripTimes tripTimes = timetable.getTripTimes(trip);
+        if (tripTimes == null) {
+          return null;
+        }
+
+        return new TripTimeOnDate(
+          tripTimes,
+          tripTimes.getNumStops() - 1,
+          tripPattern,
+          serviceDate,
+          midnight
+        );
+      } catch (ParseException e) {
+        // invalid date format
+        return null;
+      }
     };
   }
 
   @Override
   public DataFetcher<GraphQLBikesAllowed> bikesAllowed() {
     return environment -> BikesAllowedMapper.map(getSource(environment).getBikesAllowed());
+  }
+
+  @Override
+  public DataFetcher<GraphQLCarsAllowed> carsAllowed() {
+    return environment -> CarsAllowedMapper.map(getSource(environment).getCarsAllowed());
   }
 
   @Override
@@ -149,13 +186,34 @@ public class TripImpl implements GraphQLDataFetchers.GraphQLTrip {
   @Override
   public DataFetcher<TripTimeOnDate> departureStoptime() {
     return environment -> {
-      var serviceDate = getOptionalServiceDateArgument(environment);
-      var trip = getSource(environment);
-      var transitService = getTransitService(environment);
-      var stopTimes = serviceDate
-        .map(date -> transitService.getTripTimeOnDates(trip, date))
-        .orElseGet(() -> transitService.getScheduledTripTimes(trip));
-      return stopTimes.map(List::getFirst).orElse(null);
+      try {
+        TransitService transitService = getTransitService(environment);
+        Trip trip = getSource(environment);
+        var args = new GraphQLTypes.GraphQLTripDepartureStoptimeArgs(environment.getArguments());
+
+        ZoneId timeZone = transitService.getTimeZone();
+        LocalDate serviceDate = args.getGraphQLServiceDate() != null
+          ? ServiceDateUtils.parseString(args.getGraphQLServiceDate())
+          : LocalDate.now();
+
+        TripPattern tripPattern = transitService.findPattern(trip, serviceDate);
+        if (tripPattern == null) {
+          return null;
+        }
+
+        Instant midnight = ServiceDateUtils.asStartOfService(serviceDate, timeZone).toInstant();
+        Timetable timetable = transitService.findTimetable(tripPattern, serviceDate);
+
+        TripTimes tripTimes = timetable.getTripTimes(trip);
+        if (tripTimes == null) {
+          return null;
+        }
+
+        return new TripTimeOnDate(tripTimes, 0, tripPattern, serviceDate, midnight);
+      } catch (ParseException e) {
+        // invalid date format
+        return null;
+      }
     };
   }
 
@@ -200,8 +258,24 @@ public class TripImpl implements GraphQLDataFetchers.GraphQLTrip {
   }
 
   @Override
+  public DataFetcher<Boolean> isReplacement() {
+    return environment ->
+      getTransitService(environment)
+        .getReplacementHelper()
+        .isReplacementTrip(getSource(environment));
+  }
+
+  @Override
   public DataFetcher<TripPattern> pattern() {
     return this::getTripPattern;
+  }
+
+  @Override
+  public DataFetcher<Boolean> replacementsExist() {
+    return environment ->
+      getTransitService(environment)
+        .getReplacementHelper()
+        .replacementsExist(getSource(environment));
   }
 
   @Override
@@ -255,16 +329,33 @@ public class TripImpl implements GraphQLDataFetchers.GraphQLTrip {
   @Override
   public DataFetcher<Iterable<TripTimeOnDate>> stoptimesForDate() {
     return environment -> {
-      TransitService transitService = getTransitService(environment);
-      Trip trip = getSource(environment);
-      var args = new GraphQLTypes.GraphQLTripStoptimesForDateArgs(environment.getArguments());
+      try {
+        TransitService transitService = getTransitService(environment);
+        Trip trip = getSource(environment);
+        var args = new GraphQLTypes.GraphQLTripStoptimesForDateArgs(environment.getArguments());
 
-      ZoneId timeZone = transitService.getTimeZone();
-      LocalDate serviceDate = args.getGraphQLServiceDate() != null
-        ? ServiceDateUtils.parseString(args.getGraphQLServiceDate())
-        : LocalDate.now(timeZone);
+        ZoneId timeZone = transitService.getTimeZone();
+        LocalDate serviceDate = args.getGraphQLServiceDate() != null
+          ? ServiceDateUtils.parseString(args.getGraphQLServiceDate())
+          : LocalDate.now(timeZone);
 
-      return transitService.getTripTimeOnDates(trip, serviceDate).orElse(null);
+        TripPattern tripPattern = transitService.findPattern(trip, serviceDate);
+        if (tripPattern == null) {
+          return List.of();
+        }
+
+        Instant midnight = ServiceDateUtils.asStartOfService(serviceDate, timeZone).toInstant();
+        Timetable timetable = transitService.findTimetable(tripPattern, serviceDate);
+        return TripTimeOnDate.fromTripTimesWithScheduleFallback(
+          timetable,
+          trip,
+          serviceDate,
+          midnight
+        );
+      } catch (ParseException e) {
+        // invalid date format
+        return null;
+      }
     };
   }
 

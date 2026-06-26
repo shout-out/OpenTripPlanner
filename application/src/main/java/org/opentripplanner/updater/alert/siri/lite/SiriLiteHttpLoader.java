@@ -3,14 +3,14 @@ package org.opentripplanner.updater.alert.siri.lite;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Optional;
+import org.opentripplanner.framework.io.HttpHeaders;
 import org.opentripplanner.framework.io.OtpHttpClient;
 import org.opentripplanner.framework.io.OtpHttpClientFactory;
-import org.opentripplanner.updater.spi.HttpHeaders;
 import org.opentripplanner.updater.support.siri.SiriHelper;
 import org.opentripplanner.updater.support.siri.SiriLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import uk.org.siri.siri20.Siri;
+import uk.org.siri.siri21.Siri;
 
 /**
  * Load real-time updates from SIRI-SX and SIRI-ET feeds over HTTP via a single request
@@ -48,8 +48,8 @@ public class SiriLiteHttpLoader implements SiriLoader {
   }
 
   private Optional<Siri> fetchFeed() {
-    return otpHttpClient.getAndMap(uri, timeout, headers.asMap(), is ->
-      Optional.of(SiriHelper.unmarshal(is))
+    return otpHttpClient.getAndMap(uri, timeout, headers, response ->
+      Optional.of(SiriHelper.unmarshal(response.body()))
     );
   }
 }

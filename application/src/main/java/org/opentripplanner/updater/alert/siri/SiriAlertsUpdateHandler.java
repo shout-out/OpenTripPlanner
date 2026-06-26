@@ -8,29 +8,29 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.opentripplanner.framework.i18n.I18NString;
-import org.opentripplanner.framework.i18n.NonLocalizedString;
-import org.opentripplanner.framework.i18n.TranslatedString;
+import org.opentripplanner.core.model.i18n.I18NString;
+import org.opentripplanner.core.model.i18n.NonLocalizedString;
+import org.opentripplanner.core.model.i18n.TranslatedString;
+import org.opentripplanner.core.model.id.FeedScopedId;
 import org.opentripplanner.routing.alertpatch.AlertUrl;
 import org.opentripplanner.routing.alertpatch.EntitySelector;
 import org.opentripplanner.routing.alertpatch.TimePeriod;
 import org.opentripplanner.routing.alertpatch.TransitAlert;
 import org.opentripplanner.routing.alertpatch.TransitAlertBuilder;
 import org.opentripplanner.routing.services.TransitAlertService;
-import org.opentripplanner.transit.model.framework.FeedScopedId;
 import org.opentripplanner.updater.RealTimeUpdateContext;
 import org.opentripplanner.updater.alert.siri.mapping.AffectsMapper;
 import org.opentripplanner.updater.alert.siri.mapping.SiriSeverityMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import uk.org.siri.siri20.DefaultedTextStructure;
-import uk.org.siri.siri20.HalfOpenTimestampOutputRangeStructure;
-import uk.org.siri.siri20.InfoLinkStructure;
-import uk.org.siri.siri20.NaturalLanguageStringStructure;
-import uk.org.siri.siri20.PtSituationElement;
-import uk.org.siri.siri20.ServiceDelivery;
-import uk.org.siri.siri20.SituationExchangeDeliveryStructure;
-import uk.org.siri.siri20.WorkflowStatusEnumeration;
+import uk.org.siri.siri21.DefaultedTextStructure;
+import uk.org.siri.siri21.HalfOpenTimestampOutputRangeStructure;
+import uk.org.siri.siri21.InfoLinkStructure;
+import uk.org.siri.siri21.NaturalLanguageStringStructure;
+import uk.org.siri.siri21.PtSituationElement;
+import uk.org.siri.siri21.ServiceDelivery;
+import uk.org.siri.siri21.SituationExchangeDeliveryStructure;
+import uk.org.siri.siri21.WorkflowStatusEnumeration;
 
 /**
  * This updater applies the equivalent of GTFS Alerts, but from SIRI Situation Exchange (SX) feeds.
@@ -75,9 +75,8 @@ public class SiriAlertsUpdateHandler {
         int addedCounter = 0;
         int expiredCounter = 0;
         for (PtSituationElement sxElement : situations.getPtSituationElements()) {
-          boolean expireSituation =
-            (sxElement.getProgress() != null &&
-              sxElement.getProgress().equals(WorkflowStatusEnumeration.CLOSED));
+          boolean expireSituation = (sxElement.getProgress() != null &&
+            sxElement.getProgress().equals(WorkflowStatusEnumeration.CLOSED));
 
           if (sxElement.getSituationNumber() == null) {
             continue;
@@ -198,7 +197,9 @@ public class SiriAlertsUpdateHandler {
       alert.addEntity(new EntitySelector.Unknown("Alert had no entities that could be handled"));
     }
 
-    alert.withType(situation.getReportType());
+    if (situation.getReportType() != null) {
+      alert.withType(situation.getReportType().value());
+    }
 
     alert.withSeverity(SiriSeverityMapper.getAlertSeverityForSiriSeverity(situation.getSeverity()));
 
@@ -310,8 +311,6 @@ public class SiriAlertsUpdateHandler {
       translations.put("", "");
     }
 
-    return translations.isEmpty()
-      ? null
-      : TranslatedString.getI18NString(translations, false, true);
+    return translations.isEmpty() ? null : TranslatedString.getI18NString(translations, true);
   }
 }

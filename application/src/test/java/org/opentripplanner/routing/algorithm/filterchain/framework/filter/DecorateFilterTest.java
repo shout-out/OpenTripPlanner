@@ -1,29 +1,26 @@
 package org.opentripplanner.routing.algorithm.filterchain.framework.filter;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.opentripplanner.model.plan.TestItineraryBuilder.newItinerary;
 
 import java.util.Iterator;
 import java.util.List;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.opentripplanner.model.plan.Itinerary;
 import org.opentripplanner.model.plan.PlanTestConstants;
 import org.opentripplanner.routing.algorithm.filterchain.framework.spi.ItineraryDecorator;
 
 class DecorateFilterTest implements ItineraryDecorator, PlanTestConstants {
 
-  private static final Itinerary i1 = newItinerary(A, 6).walk(1, B).build();
-  private static final Itinerary i2 = newItinerary(A).bicycle(6, 8, B).build();
+  private static final Itinerary I1 = newItinerary(A, 6).walk(1, B).build();
+  private static final Itinerary I2 = newItinerary(A).bicycle(6, 8, B).build();
 
   private Iterator<Itinerary> expectedQueue;
 
   @Override
-  public void decorate(Itinerary itinerary) {
+  public Itinerary decorate(Itinerary itinerary) {
     if (expectedQueue == null) {
       fail("The expected queue is null, this method should not be called.");
     }
@@ -34,6 +31,8 @@ class DecorateFilterTest implements ItineraryDecorator, PlanTestConstants {
 
     var current = expectedQueue.next();
     assertEquals(current, itinerary);
+
+    return itinerary;
   }
 
   @Test
@@ -44,7 +43,7 @@ class DecorateFilterTest implements ItineraryDecorator, PlanTestConstants {
 
   @Test
   void filterOneElement() {
-    var input = List.of(i1);
+    var input = List.of(I1);
     expectedQueue = input.iterator();
     new DecorateFilter(this).filter(input);
     assertTrue(!expectedQueue.hasNext(), "All elements are processed");
@@ -52,7 +51,7 @@ class DecorateFilterTest implements ItineraryDecorator, PlanTestConstants {
 
   @Test
   void filterTwoElements() {
-    var input = List.of(i1, i2);
+    var input = List.of(I1, I2);
     expectedQueue = input.iterator();
     new DecorateFilter(this).filter(input);
     assertTrue(!expectedQueue.hasNext(), "All elements are processed");

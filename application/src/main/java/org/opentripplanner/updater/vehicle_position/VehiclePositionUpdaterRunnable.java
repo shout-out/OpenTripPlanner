@@ -9,7 +9,7 @@ import org.opentripplanner.standalone.config.routerconfig.updaters.VehiclePositi
 import org.opentripplanner.updater.GraphWriterRunnable;
 import org.opentripplanner.updater.RealTimeUpdateContext;
 
-public class VehiclePositionUpdaterRunnable implements GraphWriterRunnable {
+class VehiclePositionUpdaterRunnable implements GraphWriterRunnable {
 
   private final List<VehiclePosition> updates;
   private final RealtimeVehicleRepository realtimeVehicleRepository;
@@ -38,6 +38,7 @@ public class VehiclePositionUpdaterRunnable implements GraphWriterRunnable {
       context.transitService()::getTrip,
       context.transitService()::findPattern,
       context.transitService()::findPattern,
+      context.transitService().getCalendarService()::getServiceDatesForServiceId,
       realtimeVehicleRepository,
       context.transitService().getTimeZone(),
       fuzzyTripMatching ? context.gtfsRealtimeFuzzyTripMatcher() : null,

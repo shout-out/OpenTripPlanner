@@ -22,7 +22,7 @@ is called `bikesAllowed`.
 Taking a rented, shared-mobility bike for part or the entirety of the route.
 
 _Prerequisite:_ Vehicle or station locations need to be added to OTP from dynamic data feeds.
-See [Configuring GBFS](UpdaterConfig.md#gbfs-vehicle-rental-systems) on how to add one.
+See [Configuring GBFS](GBFS-Config.md) on how to add one.
 
 
 <h4 id="BIKE_TO_PARK">BIKE_TO_PARK</h4>
@@ -38,6 +38,15 @@ _Prerequisite:_ Bicycle parking stations present in the OSM file and visible to 
 Driving your own car the entirety of the route.
 This can be combined with transit, where will return routes with a [Kiss & Ride](https://en.wikipedia.org/wiki/Park_and_ride#Kiss_and_ride_/_kiss_and_fly) component.
 This means that the car is not parked in a permanent parking area but rather the passenger is dropped off (for example, at an airport) and the driver continues driving the car away from the drop off location.
+
+
+<h4 id="CARPOOL">CARPOOL</h4>
+
+Carpool or rideshare with other passengers going in the same direction.
+
+This is the request mode for enabling carpooling in street route searches.
+
+Use this _street_ mode, if your data source for trips is SIRI, not GTFS static.
 
 
 <h4 id="CAR_HAILING">CAR_HAILING</h4>
@@ -57,7 +66,7 @@ Walk to a car rental point, drive to a car rental drop-off point and walk the re
 This can include car rental at fixed locations or free-floating services.
 
 _Prerequisite:_ Vehicle or station locations need to be added to OTP from dynamic data feeds.
-See [Configuring GBFS](UpdaterConfig.md#gbfs-vehicle-rental-systems) on how to add one.
+See [Configuring GBFS](GBFS-Config.md) on how to add one.
 
 
 <h4 id="CAR_TO_PARK">CAR_TO_PARK</h4>
@@ -77,7 +86,7 @@ Walking to a scooter rental point, riding a scooter to a scooter rental drop-off
 This can include scooter rental at fixed locations or free-floating services.
 
 _Prerequisite:_ Vehicle or station locations need to be added to OTP from dynamic data feeds.
-See [Configuring GBFS](UpdaterConfig.md#gbfs-vehicle-rental-systems) on how to add one.
+See [Configuring GBFS](GBFS-Config.md) on how to add one.
 
 
 <h4 id="WALK">WALK</h4>
@@ -108,9 +117,13 @@ Used for street-level rail cars where the cable runs beneath the vehicle.
 
 <h4 id="CARPOOL">CARPOOL</h4>
 
-Private car trips shared with others.
+Private car trips shared with others, operating on scheduled routes similar to transit.
 
-This is currently not specified in GTFS so we use the mode type values 1550-1560 which are in the range of private taxis.
+Use the _transit mode_, as opposed to the street mode `CARPOOL`, if your data source comes from
+static GTFS feeds. This is currently not part of the specification, so we use the mode type values 1550-1560
+which are in the range of private taxis.
+
+If your data source for the carpool trips is SIRI use the `CARPOOL` street mode instead.
 
 
 <h4 id="COACH">COACH</h4>
@@ -136,6 +149,10 @@ Used for any rail system that runs on a single rail.
 <h4 id="RAIL">RAIL</h4>
 
 Used for intercity or long-distance travel.
+
+<h4 id="SNOW_AND_ICE">SNOW_AND_ICE</h4>
+
+Used for off-road snow and ice vehicles
 
 <h4 id="SUBWAY">SUBWAY</h4>
 

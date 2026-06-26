@@ -4,11 +4,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import javax.annotation.Nullable;
@@ -29,13 +26,19 @@ import org.opentripplanner.routing.algorithm.raptoradapter.router.TransitRouter;
 import org.opentripplanner.routing.algorithm.raptoradapter.router.street.DirectFlexRouter;
 import org.opentripplanner.routing.algorithm.raptoradapter.router.street.DirectStreetRouter;
 import org.opentripplanner.routing.api.request.RouteRequest;
-import org.opentripplanner.routing.api.request.StreetMode;
+import org.opentripplanner.routing.api.request.request.StreetRequest;
+import org.opentripplanner.routing.api.response.InputField;
 import org.opentripplanner.routing.api.response.RoutingError;
+import org.opentripplanner.routing.api.response.RoutingErrorCode;
 import org.opentripplanner.routing.api.response.RoutingResponse;
 import org.opentripplanner.routing.error.RoutingValidationException;
 import org.opentripplanner.routing.framework.DebugTimingAggregator;
+import org.opentripplanner.routing.linking.LinkingContext;
+import org.opentripplanner.routing.linking.mapping.LinkingContextRequestMapper;
 import org.opentripplanner.service.paging.PagingService;
 import org.opentripplanner.standalone.api.OtpServerRequestContext;
+import org.opentripplanner.street.linking.TemporaryVerticesContainer;
+import org.opentripplanner.street.model.StreetMode;
 import org.opentripplanner.transit.model.network.grouppriority.TransitGroupPriorityService;
 import org.opentripplanner.utils.time.ServiceDateUtils;
 import org.slf4j.Logger;
@@ -70,9 +73,16 @@ public class RoutingWorker {
   private SearchParams raptorSearchParamsUsed = null;
   private PageCursorInput pageCursorInput = null;
 
-  public RoutingWorker(OtpServerRequestContext serverContext, RouteRequest request, ZoneId zoneId) {
-    request.applyPageCursor();
-    this.request = request;
+  /// Lazy-init linkingContext, use {@link #linkingContext()} to access
+  @Nullable
+  private LinkingContext currentLinkingContext = null;
+
+  public RoutingWorker(
+    OtpServerRequestContext serverContext,
+    RouteRequest orginalRequest,
+    ZoneId zoneId
+  ) {
+    this.request = orginalRequest.withPageCursor();
     this.serverContext = serverContext;
     this.debugTimingAggregator = new DebugTimingAggregator(
       serverContext.meterRegistry(),
@@ -93,50 +103,40 @@ public class RoutingWorker {
 
   public RoutingResponse route() {
     OTPRequestTimeoutException.checkForTimeout();
-
-    // If no direct mode is set, then we set one.
-    // See {@link FilterTransitWhenDirectModeIsEmpty}
-    var emptyDirectModeHandler = new FilterTransitWhenDirectModeIsEmpty(
-      request.journey().direct().mode()
-    );
-
-    request.journey().direct().setMode(emptyDirectModeHandler.resolveDirectMode());
-
     this.debugTimingAggregator.finishedPrecalculating();
+    var result = RoutingResult.empty();
 
-    var itineraries = Collections.synchronizedList(new ArrayList<Itinerary>());
-    var routingErrors = Collections.synchronizedSet(new HashSet<RoutingError>());
+    try (var temporaryVerticesContainer = new TemporaryVerticesContainer()) {
+      this.currentLinkingContext = createLinkingContext(temporaryVerticesContainer);
 
-    if (OTPFeature.ParallelRouting.isOn()) {
-      // TODO: This is not using {@link OtpRequestThreadFactory} which means we do not get
-      //       log-trace-parameters-propagation and graceful timeout handling here.
-      try {
-        CompletableFuture.allOf(
-          CompletableFuture.runAsync(() -> routeDirectStreet(itineraries, routingErrors)),
-          CompletableFuture.runAsync(() -> routeDirectFlex(itineraries, routingErrors)),
-          CompletableFuture.runAsync(() -> routeTransit(itineraries, routingErrors))
-        ).join();
-      } catch (CompletionException e) {
-        RoutingValidationException.unwrapAndRethrowCompletionException(e);
+      if (OTPFeature.ParallelRouting.isOn()) {
+        // TODO: This is not using {@link OtpRequestThreadFactory} which means we do not get
+        //       log-trace-parameters-propagation and graceful timeout handling here.
+        try {
+          var r1 = CompletableFuture.supplyAsync(() -> routeDirectStreet());
+          var r2 = CompletableFuture.supplyAsync(() -> routeDirectFlex());
+          var r3 = CompletableFuture.supplyAsync(() -> routeTransit());
+          var r4 = CompletableFuture.supplyAsync(() -> routeCarpooling());
+
+          result.merge(r1.join(), r2.join(), r3.join(), r4.join());
+        } catch (CompletionException e) {
+          RoutingValidationException.unwrapAndRethrowCompletionException(e);
+        }
+      } else {
+        result.merge(routeDirectStreet(), routeDirectFlex(), routeTransit(), routeCarpooling());
       }
-    } else {
-      // Direct street routing
-      routeDirectStreet(itineraries, routingErrors);
-
-      // Direct flex routing
-      routeDirectFlex(itineraries, routingErrors);
-
-      // Transit routing
-      routeTransit(itineraries, routingErrors);
+    } catch (RoutingValidationException e) {
+      result.merge(RoutingResult.failed(e.getRoutingErrors()));
     }
 
     // Set C2 value for Street and FLEX if transit-group-priority is used
-    new TransitGroupPriorityItineraryDecorator(transitGroupPriorityService).decorate(itineraries);
+    result.transform(list ->
+      new TransitGroupPriorityItineraryDecorator(transitGroupPriorityService).decorate(list)
+    );
 
     debugTimingAggregator.finishedRouting();
 
     // Filter itineraries
-    List<Itinerary> filteredItineraries;
     {
       boolean removeWalkAllTheWayResultsFromDirectFlex =
         request.journey().direct().mode() == StreetMode.FLEXIBLE;
@@ -146,38 +146,37 @@ public class RoutingWorker {
         serverContext,
         earliestDepartureTimeUsed(),
         searchWindowUsed(),
-        emptyDirectModeHandler.removeWalkAllTheWayResults() ||
-        removeWalkAllTheWayResultsFromDirectFlex,
+        result.removeWalkAllTheWayResults() || removeWalkAllTheWayResultsFromDirectFlex,
         it -> pageCursorInput = it
       );
 
-      filteredItineraries = filterChain.filter(itineraries);
-      routingErrors.addAll(filterChain.getRoutingErrors());
+      result.transform(filterChain::filter);
+      result.addErrors(filterChain.getRoutingErrors());
     }
 
     if (LOG.isDebugEnabled()) {
       LOG.debug(
         "Return TripPlan with {} filtered itineraries out of {} total.",
-        filteredItineraries.stream().filter(it -> !it.isFlaggedForDeletion()).count(),
-        itineraries.size()
+        result
+          .itineraries()
+          .stream()
+          .filter(it -> !it.isFlaggedForDeletion())
+          .count(),
+        result.itineraries().size()
       );
     }
 
     this.debugTimingAggregator.finishedFiltering();
 
-    // Restore original directMode.
-    request.journey().direct().setMode(emptyDirectModeHandler.originalDirectMode());
-
     // Adjust the search-window for the next search if the current search-window
     // is off (too few or too many results found).
 
-    var pagingService = createPagingService(itineraries);
+    var pagingService = createPagingService(result.itineraries());
 
     return RoutingResponseMapper.map(
       request,
-      raptorSearchParamsUsed,
-      filteredItineraries,
-      routingErrors,
+      result.itineraries(),
+      result.errors(),
       debugTimingAggregator,
       serverContext.transitService(),
       pagingService
@@ -229,49 +228,76 @@ public class RoutingWorker {
       : Duration.ofSeconds(raptorSearchParamsUsed.searchWindowInSeconds());
   }
 
-  private List<Itinerary> routeDirectStreet(
-    List<Itinerary> itineraries,
-    Collection<RoutingError> routingErrors
-  ) {
+  private RoutingResult routeDirectStreet() {
     // TODO: Add support for via search to the direct-street search and remove this.
     //       The direct search is used to prune away silly transit results and it
     //       would be nice to also support via as a feature in the direct-street
     //       search.
     if (request.isViaSearch()) {
-      return null;
+      return RoutingResult.empty();
     }
+
+    // If no direct mode is set, then we set one.
+    // See {@link FilterTransitWhenDirectModeIsEmpty}
+    var emptyDirectModeHandler = new FilterTransitWhenDirectModeIsEmpty(
+      request.journey().direct().mode(),
+      request.pageCursor() != null
+    );
+    var directBuilder = request.copyOf();
+
+    directBuilder.withJourney(jb ->
+      jb.withDirect(
+        new StreetRequest(
+          emptyDirectModeHandler.resolveDirectMode(),
+          request.journey().direct().rentalDuration()
+        )
+      )
+    );
 
     debugTimingAggregator.startedDirectStreetRouter();
     try {
-      itineraries.addAll(DirectStreetRouter.route(serverContext, request));
+      return RoutingResult.ok(
+        DirectStreetRouter.route(serverContext, directBuilder.buildRequest(), linkingContext()),
+        emptyDirectModeHandler.removeWalkAllTheWayResults()
+      );
     } catch (RoutingValidationException e) {
-      routingErrors.addAll(e.getRoutingErrors());
+      return RoutingResult.failed(e.getRoutingErrors());
     } finally {
       debugTimingAggregator.finishedDirectStreetRouter();
     }
-    return null;
   }
 
-  private Void routeDirectFlex(
-    List<Itinerary> itineraries,
-    Collection<RoutingError> routingErrors
-  ) {
+  private RoutingResult routeDirectFlex() {
     if (!OTPFeature.FlexRouting.isOn()) {
-      return null;
+      return RoutingResult.ok(List.of());
     }
-
     debugTimingAggregator.startedDirectFlexRouter();
     try {
-      itineraries.addAll(DirectFlexRouter.route(serverContext, request, additionalSearchDays));
+      return RoutingResult.ok(
+        DirectFlexRouter.route(serverContext, request, additionalSearchDays, linkingContext())
+      );
     } catch (RoutingValidationException e) {
-      routingErrors.addAll(e.getRoutingErrors());
+      return RoutingResult.failed(e.getRoutingErrors());
     } finally {
       debugTimingAggregator.finishedDirectFlexRouter();
     }
-    return null;
   }
 
-  private Void routeTransit(List<Itinerary> itineraries, Collection<RoutingError> routingErrors) {
+  private RoutingResult routeCarpooling() {
+    if (OTPFeature.CarPooling.isOff()) {
+      return RoutingResult.ok(List.of());
+    }
+    debugTimingAggregator.startedDirectCarpoolRouter();
+    try {
+      return RoutingResult.ok(serverContext.carpoolingService().route(request, linkingContext()));
+    } catch (RoutingValidationException e) {
+      return RoutingResult.failed(e.getRoutingErrors());
+    } finally {
+      debugTimingAggregator.finishedDirectCarpoolRouter();
+    }
+  }
+
+  private RoutingResult routeTransit() {
     debugTimingAggregator.startedTransitRouting();
     try {
       var transitResults = TransitRouter.route(
@@ -280,16 +306,18 @@ public class RoutingWorker {
         transitGroupPriorityService,
         transitSearchTimeZero,
         additionalSearchDays,
-        debugTimingAggregator
+        debugTimingAggregator,
+        linkingContext()
       );
       raptorSearchParamsUsed = transitResults.getSearchParams();
-      itineraries.addAll(transitResults.getItineraries());
+      var itineraries = transitResults.getItineraries();
+      checkIfTransitConnectionExistsInSearchWindow(itineraries);
+      return RoutingResult.ok(itineraries);
     } catch (RoutingValidationException e) {
-      routingErrors.addAll(e.getRoutingErrors());
+      return RoutingResult.failed(e.getRoutingErrors());
     } finally {
       debugTimingAggregator.finishedTransitRouter();
     }
-    return null;
   }
 
   private Instant searchStartTime() {
@@ -306,5 +334,31 @@ public class RoutingWorker {
       pageCursorInput,
       itineraries
     );
+  }
+
+  /**
+   * If the transit search was performed but found no itineraries in the search window, the
+   * heuristic found a transit connection exists but no trips run in the current window.
+   */
+  private void checkIfTransitConnectionExistsInSearchWindow(List<Itinerary> itineraries) {
+    if (itineraries.isEmpty() && raptorSearchParamsUsed != null) {
+      throw new RoutingValidationException(
+        List.of(
+          new RoutingError(
+            RoutingErrorCode.NO_TRANSIT_CONNECTION_IN_SEARCH_WINDOW,
+            InputField.DATE_TIME
+          )
+        )
+      );
+    }
+  }
+
+  private LinkingContext linkingContext() {
+    return Objects.requireNonNull(currentLinkingContext);
+  }
+
+  private LinkingContext createLinkingContext(TemporaryVerticesContainer container) {
+    var linkingRequest = LinkingContextRequestMapper.map(request);
+    return serverContext.linkingContextFactory().create(container, linkingRequest);
   }
 }
