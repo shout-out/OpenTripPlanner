@@ -69,7 +69,10 @@ public class PlannerResource extends RoutingResource {
 
       // Map to API
       // TODO VIA (Leonard) - we should store the default showIntermediateStops somewhere
-      TripPlanMapper tripPlanMapper = new TripPlanMapper(request.locale(), showIntermediateStops);
+      TripPlanMapper tripPlanMapper = new TripPlanMapper(
+        request.preferences().locale(),
+        showIntermediateStops
+      );
       response.setPlan(tripPlanMapper.mapTripPlan(res.getTripPlan()));
       if (res.getPreviousPageCursor() != null) {
         response.setPreviousPageCursor(res.getPreviousPageCursor().encode());
@@ -85,8 +88,8 @@ public class PlannerResource extends RoutingResource {
 
       /* Populate up the elevation metadata */
       response.elevationMetadata = new ElevationMetadata();
-      response.elevationMetadata.ellipsoidToGeoidDifference = serverContext.graph()
-        .ellipsoidToGeoidDifference;
+      response.elevationMetadata.ellipsoidToGeoidDifference =
+        serverContext.graph().ellipsoidToGeoidDifference;
       response.elevationMetadata.geoidElevation = request.preferences().system().geoidElevation();
 
       response.debugOutput = res.getDebugTimingAggregator().finishedRendering();

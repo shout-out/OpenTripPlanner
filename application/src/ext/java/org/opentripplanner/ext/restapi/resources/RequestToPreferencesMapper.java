@@ -7,7 +7,6 @@ import org.opentripplanner.routing.algorithm.filterchain.api.TransitGeneralizedC
 import org.opentripplanner.routing.api.request.framework.CostLinearFunction;
 import org.opentripplanner.routing.api.request.preference.ItineraryFilterPreferences;
 import org.opentripplanner.routing.api.request.preference.Relax;
-import org.opentripplanner.routing.api.request.preference.RoutingPreferences;
 import org.opentripplanner.routing.api.request.preference.RoutingPreferencesBuilder;
 import org.opentripplanner.routing.api.request.preference.VehicleParkingPreferences;
 import org.opentripplanner.routing.api.request.preference.VehicleRentalPreferences;
@@ -120,21 +119,19 @@ class RequestToPreferencesMapper {
     preferences.withTransit(tr -> {
       setIfNotNull(req.boardSlack, tr::withDefaultBoardSlackSec);
       setIfNotNull(req.alightSlack, tr::withDefaultAlightSlackSec);
-      setIfNotNull(req.otherThanPreferredRoutesPenalty, tr::setOtherThanPreferredRoutesPenalty);
-      setIfNotNull(req.ignoreRealtimeUpdates, tr::setIgnoreRealtimeUpdates);
+      setIfNotNull(req.otherThanPreferredRoutesPenalty, tr::withOtherThanPreferredRoutesPenalty);
+      setIfNotNull(req.ignoreRealtimeUpdates, tr::withIgnoreRealtimeUpdates);
 
       if (req.relaxTransitGroupPriority != null) {
         tr.withRelaxTransitGroupPriority(CostLinearFunction.of(req.relaxTransitGroupPriority));
-      } else {
-        setIfNotNull(req.relaxTransitSearchGeneralizedCostAtDestination, v ->
-          tr.withRaptor(r -> r.withRelaxGeneralizedCostAtDestination(v))
-        );
       }
+      // NOTE: relaxTransitSearchGeneralizedCostAtDestination was removed from RaptorPreferences
+      // upstream and is no longer supported; the parameter is now ignored.
     });
 
     return new BoardAndAlightSlack(
       preferences.transit().boardSlack().defaultValueSeconds() +
-      preferences.transit().alightSlack().defaultValueSeconds()
+        preferences.transit().alightSlack().defaultValueSeconds()
     );
   }
 

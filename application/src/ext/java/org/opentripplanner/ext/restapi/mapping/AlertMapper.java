@@ -30,9 +30,18 @@ public class AlertMapper {
 
   ApiAlert mapToApi(TransitAlert domain) {
     ApiAlert api = new ApiAlert();
-    api.alertHeaderText = domain.headerText().map(h -> h.toString(locale)).orElse(null);
-    api.alertDescriptionText = domain.descriptionText().map(t -> t.toString(locale)).orElse(null);
-    api.alertUrl = domain.url().map(u -> u.toString(locale)).orElse(null);
+    api.alertHeaderText = domain
+      .headerText()
+      .map(h -> h.toString(locale))
+      .orElse(null);
+    api.alertDescriptionText = domain
+      .descriptionText()
+      .map(t -> t.toString(locale))
+      .orElse(null);
+    api.alertUrl = domain
+      .url()
+      .map(u -> u.toString(locale))
+      .orElse(null);
 
     api.effectiveStartDate = ofNullableInstant(domain.getEffectiveStartDate());
     api.effectiveEndDate = ofNullableInstant(domain.getEffectiveEndDate());

@@ -51,7 +51,7 @@ public class FareMapper {
         .keySet()
         .stream()
         .map(leg -> {
-          var index = itinerary.getLegIndex(leg);
+          var index = itinerary.legs().indexOf(leg);
           // eventually we want to implement products that span multiple legs (but not the entire itinerary)
           return new ApiLegProducts(
             List.of(index),
@@ -79,8 +79,9 @@ public class FareMapper {
   }
 
   private List<ApiFareProduct> toApiFareProducts(Collection<FareProduct> product) {
-    if (product.isEmpty()) return null;
-    else {
+    if (product.isEmpty()) {
+      return null;
+    } else {
       return product
         .stream()
         .map(p ->

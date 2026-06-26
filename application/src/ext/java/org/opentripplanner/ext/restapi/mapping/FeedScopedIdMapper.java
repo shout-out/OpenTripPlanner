@@ -1,8 +1,8 @@
 package org.opentripplanner.ext.restapi.mapping;
 
 import jakarta.ws.rs.BadRequestException;
-import org.opentripplanner.transit.model.framework.AbstractTransitEntity;
 import org.opentripplanner.core.model.id.FeedScopedId;
+import org.opentripplanner.transit.model.framework.AbstractTransitEntity;
 
 public class FeedScopedIdMapper {
 

@@ -3,7 +3,8 @@ package org.opentripplanner.ext.restapi.resources;
 import static graphql.Assert.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.opentripplanner.routing.api.request.StreetMode.BIKE_RENTAL;
+import static org.opentripplanner.street.model.StreetMode.BIKE_RENTAL;
+import static org.opentripplanner.street.model.StreetMode.WALK;
 
 import jakarta.ws.rs.core.MultivaluedHashMap;
 import jakarta.ws.rs.core.MultivaluedMap;
@@ -12,9 +13,11 @@ import org.junit.jupiter.api.Test;
 import org.opentripplanner.TestServerContext;
 import org.opentripplanner._support.time.ZoneIds;
 import org.opentripplanner.api.parameter.QualifiedModeSet;
+import org.opentripplanner.ext.fares.service.NoopFareServiceFactory;
 import org.opentripplanner.routing.api.request.RequestModes;
-import org.opentripplanner.routing.graph.Graph;
 import org.opentripplanner.standalone.api.OtpServerRequestContext;
+import org.opentripplanner.street.graph.Graph;
+import org.opentripplanner.transfer.regular.TransferServiceTestFactory;
 import org.opentripplanner.transit.service.TimetableRepository;
 
 class PlannerResourceTest {
@@ -22,13 +25,21 @@ class PlannerResourceTest {
   static OtpServerRequestContext context() {
     var timetableRepository = new TimetableRepository();
     timetableRepository.initTimeZone(ZoneIds.BERLIN);
-    return TestServerContext.createServerContext(new Graph(), timetableRepository);
+    return TestServerContext.createServerContext(
+      new Graph(),
+      timetableRepository,
+      TransferServiceTestFactory.defaultTransferRepository(),
+      new NoopFareServiceFactory().makeFareService()
+    );
   }
 
   @Test
   void defaultValues() {
     var resource = new PlannerResource();
     resource.serverContext = context();
+    // from/to are required: the immutable RouteRequest builder validates origin/destination.
+    resource.fromPlace = "1,1";
+    resource.toPlace = "2,2";
 
     MultivaluedMap<String, String> queryParams = new MultivaluedHashMap<>(new HashMap<>());
     var req = resource.buildRequest(queryParams);
@@ -42,6 +53,8 @@ class PlannerResourceTest {
 
     resource.modes = new QualifiedModeSet("BICYCLE_RENT");
     resource.serverContext = context();
+    resource.fromPlace = "1,1";
+    resource.toPlace = "2,2";
 
     MultivaluedMap<String, String> queryParams = new MultivaluedHashMap<>(new HashMap<>());
     var req = resource.buildRequest(queryParams);
@@ -51,7 +64,8 @@ class PlannerResourceTest {
         .withDirectMode(BIKE_RENTAL)
         .withEgressMode(BIKE_RENTAL)
         .withAccessMode(BIKE_RENTAL)
-        .withTransferMode(BIKE_RENTAL)
+        // Upstream 2.9.0 maps BICYCLE_RENT transfers to WALK (was BIKE_RENTAL in 2.7).
+        .withTransferMode(WALK)
         .build(),
       req.journey().modes()
     );

@@ -57,7 +57,8 @@ public class JSONObjectMapperProvider implements ContextResolver<ObjectMapper> {
     mapper = new ObjectMapper()
       .registerModule(FeedScopedIdSerializer.makeModule())
       .registerModule(new JtsModule())
-      .setSerializationInclusion(Include.NON_NULL); // skip null fields
+      // skip null fields
+      .setSerializationInclusion(Include.NON_NULL);
   }
 
   /**

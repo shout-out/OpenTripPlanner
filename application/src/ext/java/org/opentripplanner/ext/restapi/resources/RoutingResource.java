@@ -20,11 +20,13 @@ import javax.xml.datatype.DatatypeConstants;
 import javax.xml.datatype.DatatypeFactory;
 import javax.xml.datatype.XMLGregorianCalendar;
 import org.opentripplanner.api.parameter.QualifiedModeSet;
+import org.opentripplanner.core.model.id.FeedScopedId;
 import org.opentripplanner.ext.dataoverlay.api.DataOverlayParameters;
 import org.opentripplanner.ext.restapi.mapping.LegacyVehicleRoutingOptimizeType;
 import org.opentripplanner.framework.application.OTPFeature;
 import org.opentripplanner.framework.time.ZoneIdFallback;
 import org.opentripplanner.routing.api.request.RouteRequest;
+import org.opentripplanner.routing.api.request.RouteRequestBuilder;
 import org.opentripplanner.routing.api.request.preference.ItineraryFilterDebugProfile;
 import org.opentripplanner.routing.api.request.request.filter.SelectRequest;
 import org.opentripplanner.routing.api.request.request.filter.TransitFilterRequest;
@@ -704,18 +706,17 @@ public abstract class RoutingResource {
    * @param queryParameters incoming request parameters
    */
   protected RouteRequest buildRequest(MultivaluedMap<String, String> queryParameters) {
-    final RouteRequest request = defaultRouteRequest();
-
     // The routing request should already contain defaults, which are set when it is initialized or
     // in the JSON router configuration and cloned. We check whether each parameter was supplied
     // before overwriting the default.
-    setIfNotNull(fromPlace, it -> request.setFrom(fromOldStyleString(it)));
-    setIfNotNull(toPlace, it -> request.setTo(fromOldStyleString(it)));
+    final RouteRequestBuilder request = defaultRouteRequest().copyOf();
+
+    setIfNotNull(fromPlace, it -> request.withFrom(fromOldStyleString(it)));
+    setIfNotNull(toPlace, it -> request.withTo(fromOldStyleString(it)));
 
     {
-      //FIXME: move into setter method on routing request
       ZoneId tz = ZoneIdFallback.zoneId(serverContext.transitService().getTimeZone());
-      if (date == null && time != null) { // Time was provided but not date
+      if (date == null && time != null) {
         LOG.debug("parsing ISO datetime {}", time);
         try {
           // If the time query param doesn't specify a timezone, use the graph's default. See issue #1373.
@@ -725,48 +726,48 @@ public abstract class RoutingResource {
           if (xmlGregCal.getTimezone() == DatatypeConstants.FIELD_UNDEFINED) {
             dateTime = dateTime.withZoneSameLocal(tz);
           }
-          request.setDateTime(dateTime.toInstant());
+          request.withDateTime(dateTime.toInstant());
         } catch (DatatypeConfigurationException e) {
-          request.setDateTime(date, time, tz);
+          request.withDateTime(date, time, tz);
         }
       } else {
-        request.setDateTime(date, time, tz);
+        request.withDateTime(date, time, tz);
       }
 
       if (bookingTime != null) {
-        request.setBookingTime(LocalDateTime.parse(bookingTime).atZone(tz).toInstant());
+        request.withBookingTime(LocalDateTime.parse(bookingTime).atZone(tz).toInstant());
       }
     }
 
     final Duration swDuration = DurationUtils.parseSecondsOrDuration(searchWindow).orElse(null);
-    setIfNotNull(searchWindow, it -> request.setSearchWindow(swDuration));
-    setIfNotNull(pageCursor, request::setPageCursorFromEncoded);
-    setIfNotNull(timetableView, request::setTimetableView);
-    setIfNotNull(wheelchair, request::setWheelchair);
-    setIfNotNull(numItineraries, request::setNumItineraries);
+    setIfNotNull(searchWindow, it -> request.withSearchWindow(swDuration));
+    setIfNotNull(pageCursor, request::withPageCursorFromEncoded);
+    setIfNotNull(timetableView, request::withTimetableView);
+    setIfNotNull(numItineraries, request::withNumItineraries);
+    setIfNotNull(arriveBy, request::withArriveBy);
 
-    {
-      var journey = request.journey();
+    request.withJourney(journey -> {
+      setIfNotNull(wheelchair, journey::withWheelchair);
+
       /* Temporary code to get bike/car parking and renting working. */
       if (modes != null && !modes.qModes.isEmpty()) {
-        journey.setModes(modes.getRequestModes());
+        journey.withModes(modes.getRequestModes());
       }
 
-      setIfNotNull(arriveBy, request::setArriveBy);
-
-      {
-        var transit = journey.transit();
+      journey.withTransit(transit -> {
         var filterBuilder = TransitFilterRequest.of();
-        // Filter Agencies
-        setIfNotNull(preferredAgencies, transit::setPreferredAgenciesFromString);
-        setIfNotNull(unpreferredAgencies, transit::setUnpreferredAgenciesFromString);
 
-        // Filter Routes
-        setIfNotNull(preferredRoutes, transit::setPreferredRoutesFromString);
-        setIfNotNull(unpreferredRoutes, transit::setUnpreferredRoutesFromString);
+        // Unpreferred agencies/routes. NOTE: 'preferred' agencies/routes were removed from the
+        // routing request upstream and are no longer supported; those parameters are now ignored.
+        setIfNotNull(unpreferredAgencies, s ->
+          transit.withUnpreferredAgencies(FeedScopedId.parseList(s))
+        );
+        setIfNotNull(unpreferredRoutes, s ->
+          transit.withUnpreferredRoutes(FeedScopedId.parseList(s))
+        );
 
         // Filter Trips
-        setIfNotNull(bannedTrips, journey.transit()::setBannedTripsFromString);
+        setIfNotNull(bannedTrips, s -> transit.withBannedTrips(FeedScopedId.parseList(s)));
 
         // Excluded entities
         setIfNotNull(bannedAgencies, s ->
@@ -809,23 +810,29 @@ public abstract class RoutingResource {
         if (tModes.isEmpty()) {
           transit.disable();
         } else {
-          transit.setFilters(List.of(filterBuilder.build()));
+          transit.withFilters(List.of(filterBuilder.build()));
         }
-      }
-      {
-        var debugRaptor = journey.transit().raptorDebugging();
-        setIfNotNull(debugRaptorStops, debugRaptor::withStops);
-        setIfNotNull(debugRaptorPath, debugRaptor::withPath);
-      }
-    }
 
-    if (locale != null) {
-      request.setLocale(Locale.forLanguageTag(locale.replaceAll("-", "_")));
-    }
+        if (debugRaptorStops != null || debugRaptorPath != null) {
+          transit.withRaptorDebugging(debugRaptor -> {
+            setIfNotNull(debugRaptorStops, debugRaptor::withStops);
+            setIfNotNull(debugRaptorPath, debugRaptor::withPath);
+          });
+        }
+      });
+    });
 
     request.withPreferences(preferences -> {
+      if (locale != null) {
+        preferences.withLocale(Locale.forLanguageTag(locale.replaceAll("-", "_")));
+      }
+
       // Map all preferences, note dependency on 'isTripPlannedForNow'.
-      new RequestToPreferencesMapper(this, preferences, request.isTripPlannedForNow()).map();
+      new RequestToPreferencesMapper(
+        this,
+        preferences,
+        RouteRequest.isAPIGtfsTripPlannedForNow(request.dateTime())
+      ).map();
 
       if (OTPFeature.DataOverlay.isOn()) {
         var dataOverlayParameters = DataOverlayParameters.parseQueryParams(queryParameters);
@@ -834,7 +841,7 @@ public abstract class RoutingResource {
         }
       }
     });
-    return request;
+    return request.buildRequest();
   }
 
   /**

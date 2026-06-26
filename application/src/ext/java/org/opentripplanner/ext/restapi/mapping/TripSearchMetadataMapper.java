@@ -12,9 +12,9 @@ public class TripSearchMetadataMapper {
     }
 
     ApiTripSearchMetadata api = new ApiTripSearchMetadata();
-    api.searchWindowUsed = (int) domain.searchWindowUsed.toSeconds();
-    api.nextDateTime = mapInstantToMs(domain.nextDateTime);
-    api.prevDateTime = mapInstantToMs(domain.prevDateTime);
+    api.searchWindowUsed = (int) domain.raptorSearchWindowUsed().toSeconds();
+    api.nextDateTime = mapInstantToMs(domain.nextDateTime());
+    api.prevDateTime = mapInstantToMs(domain.prevDateTime());
     return api;
   }
 

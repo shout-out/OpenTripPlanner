@@ -4,8 +4,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.opentripplanner.model.plan.Leg;
-import org.opentripplanner.model.plan.leg.StreetLeg;
 import org.opentripplanner.model.plan.TransitLeg;
+import org.opentripplanner.model.plan.leg.StreetLeg;
 import org.opentripplanner.street.search.TraverseMode;
 import org.opentripplanner.transit.model.basic.TransitMode;
 
@@ -19,7 +19,7 @@ public class ModeMapper {
       return mapToApi(sl.getMode());
     }
     if (domain instanceof TransitLeg tl) {
-      return mapToApi(tl.getMode());
+      return mapToApi(tl.mode());
     }
     throw new IllegalStateException("Unhandled leg type: " + domain);
   }
@@ -65,6 +65,7 @@ public class ModeMapper {
       case MONORAIL -> "MONORAIL";
       case CARPOOL -> "CARPOOL";
       case TAXI -> "TAXI";
+      case SNOW_AND_ICE -> "SNOW_AND_ICE";
     };
   }
 }
